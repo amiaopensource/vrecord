@@ -168,27 +168,22 @@ pushd "${release_directory}/"
     tar -C libxml2 --strip-components 1 -xvf libxml2-2.15.1.tar.xz
     curl -LO https://download.gnome.org/sources/libxslt/1.1/libxslt-1.1.43.tar.xz
     tar -C libxslt --strip-components 1 -xvf libxslt-1.1.43.tar.xz
-    curl -LO https://sourceforge.net/projects/xmlstar/files/xmlstarlet/1.6.1/xmlstarlet-1.6.1.tar.gz
-    tar -C xmlstarlet --strip-components 1 -xvf xmlstarlet-1.6.1.tar.gz
+    curl -LO https://github.com/xmlstarlet/xmlstarlet/releases/download/1.7.0/xmlstarlet-1.7.0.tar.gz
+    tar -C xmlstarlet --strip-components 1 -xvf xmlstarlet-1.7.0.tar.gz
 
     pushd libxml2
-        ./configure --without-python --without-modules --without-iconv --without-icu --without-iso8859x --without-mem_debug --without-run_debug --with-regexps --with-tree --with-writer --with-pattern --with-push --with-valid --with-sax1 --with-legacy --enable-static --disable-shared
+        ./configure --without-python --without-iconv --without-icu --without-iso8859x --with-regexps --with-writer --with-pattern --with-push --with-valid --with-sax1 --with-legacy --enable-static --disable-shared
         make
     popd
 
     pushd libxslt
-        ./configure --with-libxml-src="${release_directory}/libxml2" --without-python --without-modules --without-crypto --enable-static --disable-shared
+        ./configure --with-libxml-src="${release_directory}/libxml2" --without-python --without-crypto --enable-static --disable-shared
         make
     popd
 
     pushd xmlstarlet
-        # Apply Gentoo patch to fix build with libxml2 >= 2.14
-        curl -L "https://raw.githubusercontent.com/gentoo/gentoo/refs/heads/master/app-text/xmlstarlet/files/xmlstarlet-1.6.1-libxml2-2.14.0-compile.patch" | patch -p1
-        curl -L "https://raw.githubusercontent.com/gentoo/gentoo/refs/heads/master/app-text/xmlstarlet/files/xmlstarlet-1.6.1-libxml2-2.13-stdin.patch" | patch -p1
-        curl -L "https://raw.githubusercontent.com/gentoo/gentoo/refs/heads/master/app-text/xmlstarlet/files/xmlstarlet-1.6.1-clang16.patch" | patch -p1
-        curl -L "https://raw.githubusercontent.com/gentoo/gentoo/refs/heads/master/app-text/xmlstarlet/files/xmlstarlet-1.6.1-clang17.patch" | patch -p1
         ./configure --enable-static-libs --disable-build-docs --with-libxml-src="${release_directory}/libxml2" --with-libxslt-src="${release_directory}/libxslt"
-        make || true # Build fails on docs despite --disable-build-docs, force the build to be marked as successful
+        make #|| true # Build fails on docs despite --disable-build-docs, force the build to be marked as successful
     popd
     cp -a xmlstarlet/xml vrecord_ROOT/usr/local/lib/vrecord/bin/xmlstarlet
 popd
