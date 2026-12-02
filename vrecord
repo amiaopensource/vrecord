@@ -322,7 +322,7 @@ _eia608dump2scc(){
     _write_cc(){
         CC="$1"
         if [[ "$START" == "Y" ]] ; then
-            echo -n "	${CC}" >> "${SCC_OUT}"
+            echo -n "   ${CC}" >> "${SCC_OUT}"
         else
             echo -n " ${CC}" >> "${SCC_OUT}"
         fi
@@ -1078,7 +1078,7 @@ PLAYBACK_OPT_GUI="
 OPTIONAL_TOOLS_GUI=$(cat << CONFIG_FORM
 <frame Preferences>
     <hbox>
-        <notebook tab-labels="Player|Aspect Ratio|Closed Captioning|FADGI WebVTT header|Color Options">
+        <notebook tab-labels="Player|Aspect Ratio|Closed Captioning|FADGI WebVTT header|Color Options|QC Options">
             <frame Player Settings>
                 <hbox>
                 $(_gtk_vbox_list "WAVEFORM_SCALE_CHOICE" "100" "Select Waveform Scale"            "${WAVEFORM_SCALE_OPTIONS[@]}")
@@ -1157,6 +1157,13 @@ OPTIONAL_TOOLS_GUI=$(cat << CONFIG_FORM
                         <default>"${COLOR_SAFE}"</default>
                         <variable>COLOR_SAFE</variable>
                     </checkbox>
+                </vbox>
+            </frame>
+            <frame QC Options>
+                <vbox>
+                    <hbox space-expand="true">
+                        $(_gtk_vbox_list "QC_CONTAINER_CHOICE"         "100" "Select Target QC Format"            "${QC_CONTAINER_OPTIONS[@]}")
+                    </hbox>
                 </vbox>
             </frame>
         </notebook>
@@ -1610,6 +1617,7 @@ export MAIN_DIALOG='
                 '"${DECKLINK_INPUT_GUI}"'
                 '"${DVRESCUE_INPUT_GUI}"'
                 '"${AUDIO_INPUT_GUI}"'
+                '"${QC_Options}"'
                 '"${OPTIONAL_TOOLS_GUI}"'
                 <variable>DEVICE_INPUT_CHOICE</variable>
                 <action signal="button-release-event" type="refresh">VRECORD_OUTPUT_NAME</action>
@@ -1901,6 +1909,32 @@ _passthrough_mode(){
     elif [[ "${VRECORD_STEPS}" = "2" ]] ; then
         "${RECORD_COMMAND[@]}" 2> "${VRECORD_INPUT_TMP}" | "${PLAYER_COMMAND[@]}"
     fi
+    if [[ "${PLAYBACKVIEW_CHOICE_PASS}" == "Captions" ]] && [[ "${RUNTYPE}" == "passthrough" ]] ; then
+        kill "$CC_PID"
+    fi
+}
+
+_qc_mode(){
+    echo "QCing: ${ALT_INPUT}"
+    _setup_vrecord_process
+    if [[ "${VERBOSE_GTKDIALOG}" = "Y" ]] ; then
+        echo "RUNTYPE ${RUNTYPE}"
+        echo "STEPS ${VRECORD_STEPS}"
+        echo "PLAY ${PLAYER_COMMAND[@]}"
+        echo "RECORD ${RECORD_COMMAND[@]}"
+    fi
+
+    if [[ "${PLAYBACKVIEW_CHOICE_PASS}" == "Captions" ]] && [[ "${RUNTYPE}" == "passthrough" ]] ; then
+        "${SCRIPTDIR}/cchex_to_display" "${FFREPORT_TMP}" "${CAP_DISPLAY_TMP}" > /dev/null 2> /dev/null &
+        CC_PID=$!
+        export FFREPORT="file=${FFREPORT_TMP}:level=32"
+    fi
+    if [[ "${VRECORD_STEPS}" = "1" ]] ; then
+        "${PLAYER_COMMAND[@]}"
+    elif [[ "${VRECORD_STEPS}" = "2" ]] ; then
+        "${RECORD_COMMAND[@]}" 2> "${VRECORD_INPUT_TMP}" | "${PLAYER_COMMAND[@]}"
+    fi
+
     if [[ "${PLAYBACKVIEW_CHOICE_PASS}" == "Captions" ]] && [[ "${RUNTYPE}" == "passthrough" ]] ; then
         kill "$CC_PID"
     fi
@@ -2205,6 +2239,10 @@ _lookup_choice(){
         "DV")
             EXTENSION="dv"
             DV_EXTENSION="dv" ;;
+        "WAV")
+            EXTENSION="wav" ;;
+        "FLAC")
+            EXTENSION="flac" ;;
 
         # video codec
         "Uncompressed Video")
@@ -3334,7 +3372,7 @@ _mv_tmp_file -f "${VTT_TMP}" "${VTT_FILE}"
 
 # command-line options to set media id and original variables
 OPTIND=1
-while getopts ":hc:erpaxnvI:O:D:i:sGb" opt ; do
+while getopts ":hc:erpaq:xnvI:O:D:i:sGb" opt ; do
     case "${opt}" in
         h) _usage ; exit 0 ;;
         c) CONFIG_FILE="${OPTARG}" ;;
@@ -3342,6 +3380,7 @@ while getopts ":hc:erpaxnvI:O:D:i:sGb" opt ; do
         r) RUNTYPE="record" ;;
         p) RUNTYPE="passthrough" ;;
         a) RUNTYPE="audiopassthrough" ;;
+        q) RUNTYPE="qcmode" && QC_TARGET="${OPTARG}";;
         x) RUNTYPE="reset" ;;
         n) RUNTYPE="resetenvironment" ;;
         v) VERBOSE="true" ;;
@@ -3454,6 +3493,7 @@ VIDEO_INPUT_OPTIONS=("Composite" "SDI" "Component" "S-Video")
 AUDIO_INPUT_OPTIONS=("Analog" "SDI Embedded Audio" "Digital Audio (AES/EBU)")
 CONTAINER_OPTIONS=("QuickTime" "Matroska" "AVI" "MXF" "MP4")
 DV_CONTAINER_OPTIONS=("DV" "Matroska" "QuickTime")
+QC_CONTAINER_OPTIONS=("QuickTime" "Matroska" "AVI" "MXF" "MP4" "WAV" "FLAC")
 VIDEO_CODEC_OPTIONS=("Uncompressed Video" "FFV1 version 3" "JPEG2000" "ProRes" "ProRes (HQ)" "h264" "HuffYUV")
 AUDIO_CODEC_OPTIONS=("24-bit PCM" "24-bit FLAC" "AAC")
 AUDIO_CHANNEL_CHOICE_OPTIONS=("Mono" "Stereo")
@@ -3545,6 +3585,21 @@ elif [[ "${RUNTYPE}" = "audiopassthrough" ]] ; then
     exit 0
 else
     _review_all_options
+fi
+
+if [[ "${RUNTYPE}" = "qcmode" ]] ; then
+    _review_all_options
+    _lookup_choice "$QC_CONTAINER_CHOICE"
+    if [[ -d "${QC_TARGET}" ]] ; then
+        while read i ; do
+            ALT_INPUT="${i}"
+            _qc_mode
+        done < <(find "${QC_TARGET}" -iname "*.${EXTENSION}")
+    else
+        ALT_INPUT="${QC_TARGET}"
+        _qc_mode
+    fi
+    exit
 fi
 
 while [[ -z "${ID}" ]] ; do
