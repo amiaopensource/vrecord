@@ -1935,6 +1935,10 @@ _qc_mode(){
         "${RECORD_COMMAND[@]}" 2> "${VRECORD_INPUT_TMP}" | "${PLAYER_COMMAND[@]}"
     fi
 
+    if [[ "$?" == "77" ]] ; then
+        echo "Marking ${ALT_INPUT} as having failed QC"
+        mv ${ALT_INPUT} "$(dirname ${ALT_INPUT})/QC-FAIL_$(basename ${ALT_INPUT})"
+    fi
     if [[ "${PLAYBACKVIEW_CHOICE_PASS}" == "Captions" ]] && [[ "${RUNTYPE}" == "passthrough" ]] ; then
         kill "$CC_PID"
     fi
