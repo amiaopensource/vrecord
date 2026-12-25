@@ -286,34 +286,13 @@ pushd "${release_directory}/"
     trap "rm -rf ${tmp_path}" EXIT
 
     tmp_files="tmp-vrecord"
-    tmp_dmg="tmp-vrecord.dmg"
 
-    mkdir -p "${tmp_path}/${tmp_files}"
+    cp -R "${release_directory}/Mac/Skel" "${tmp_path}/${tmp_files}"
     cp -a "vrecord.pkg" "${tmp_path}/${tmp_files}/"
+    mkdir -p "${tmp_path}/${tmp_files}/.background"
+    cp "${release_directory}/Mac/Logo_White.icns" "${tmp_path}/${tmp_files}/.background/"
 
-    hdiutil create "${tmp_path}/${tmp_dmg}" -ov -fs HFS+ -format UDRW -volname "vrecord" -srcfolder "${tmp_path}/${tmp_files}"
-    hdiutil attach -readwrite -noverify "${tmp_path}/${tmp_dmg}"
-
-    sleep 1
-
-    echo '
-        tell application "Finder"
-            tell disk "vrecord"
-                open
-                set current view of container window to icon view
-                set toolbar visible of container window to false
-                set the bounds of container window to {400, 100, 950, 600}
-                set viewOptions to the icon view options of container window
-                set arrangement of viewOptions to not arranged
-                set icon size of viewOptions to 72
-                set position of item "vrecord.pkg" of container window to {125, 175}
-                close
-            end tell
-        end tell
-    ' | osascript
-
-    hdiutil detach "/Volumes/vrecord"
-    hdiutil convert "${tmp_path}/${tmp_dmg}" -format UDBZ -o "vrecord_${version}_Mac.dmg"
+    hdiutil create "vrecord_${version}_Mac.dmg" -ov -fs HFS+ -format UDBZ -volname "vrecord" -srcfolder "${tmp_path}/${tmp_files}"
 popd
 
 #-----------------------------------------------------------------------
